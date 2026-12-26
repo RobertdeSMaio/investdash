@@ -10,11 +10,11 @@ export interface Snapshot {
   current: number;
 }
 
-function key(kind: string, userId: string): string | null {
+export function key(kind: string, userId: string): string | null {
   return ID_REGEX.test(userId) ? `investdash:${kind}:${userId}` : null;
 }
 
-function read(k: string | null): unknown {
+export function read(k: string | null): unknown {
   if (!k) return null;
   try {
     const raw = localStorage.getItem(k);
@@ -24,12 +24,13 @@ function read(k: string | null): unknown {
   }
 }
 
-function write(k: string | null, value: unknown) {
-  if (!k) return;
+export function write(k: string | null, value: unknown): boolean {
+  if (!k) return false;
   try {
     localStorage.setItem(k, JSON.stringify(value));
+    return true;
   } catch {
-    return;
+    return false;
   }
 }
 

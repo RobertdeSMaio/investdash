@@ -14,6 +14,7 @@ import ComposeJ from "../pages/ComposeJ";
 import Tracking from "../pages/Tracking";
 import Analysis from "../pages/Analysis";
 import Advisor from "../pages/Advisor";
+import Finance from "../pages/Finance";
 
 export function AppRoutes() {
   return (
@@ -33,6 +34,7 @@ export function AppRoutes() {
               <Route path="/acompanhamento" element={<Tracking />} />
               <Route path="/analise" element={<Analysis />} />
               <Route path="/sugestoes" element={<Advisor />} />
+              <Route path="/gastos" element={<Finance />} />
               <Route path="/juros-simples" element={<SimpleJ />} />
               <Route path="/juros-compostos" element={<ComposeJ />} />
               <Route path="/invest/simples" element={<SimpleJ />} />
