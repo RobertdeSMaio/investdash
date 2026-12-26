@@ -7,11 +7,13 @@ import {
   round2,
   type Advance,
   type Category,
+  type Contribution,
   type Debt,
   type Expense,
   type FinanceData,
   type Income,
   type IncomeKind,
+  type Wallet,
 } from "./finance";
 import { key, read, write } from "./userStorage";
 
@@ -53,6 +55,29 @@ function parseExpense(r: Raw): Expense[] {
   return [{ id: r.id, name: r.name, category: r.category as Category, amount: round2(r.amount), ...parsePeriod(r) }];
 }
 
+function parseContribution(r: Raw): Contribution[] {
+  if (!isId(r.id) || !isName(r.name) || !isMoney(r.amount) || !isMonth(r.start)) return [];
+  return [{ id: r.id, name: r.name, amount: round2(r.amount), ...parsePeriod(r) }];
+}
+
+const WALLET_HOSTS = ["investidor10.com.br", "www.investidor10.com.br"];
+
+/** Aceita só endereços https do Investidor10; devolve null se não for um. */
+export function parseWalletUrl(v: unknown): string | null {
+  if (typeof v !== "string" || v.length > 300) return null;
+  try {
+    const u = new URL(v.trim());
+    return u.protocol === "https:" && WALLET_HOSTS.includes(u.host) && !u.username ? u.href : null;
+  } catch {
+    return null;
+  }
+}
+
+function parseWallet(v: unknown): Wallet {
+  const r = (v && typeof v === "object" ? v : {}) as Raw;
+  return { url: parseWalletUrl(r.url) ?? "", includesReserve: r.includesReserve === true };
+}
+
 function parseDebt(r: Raw): Debt[] {
   if (
     !isId(r.id) || !isName(r.name) || !has(CATEGORIES, r.category) || !isMoney(r.total) || r.total <= 0 ||
@@ -79,6 +104,9 @@ export function parseFinance(v: unknown): FinanceData | null {
     incomes: rows(r.incomes).flatMap(parseIncome),
     expenses: rows(r.expenses).flatMap(parseExpense),
     debts: rows(r.debts).flatMap(parseDebt),
+    // Ausentes em dados salvos antes dos aportes.
+    contributions: rows(r.contributions).flatMap(parseContribution),
+    wallet: parseWallet(r.wallet),
     reserve: isMoney(r.reserve) ? round2(r.reserve) : 0,
   };
 }
@@ -93,7 +121,7 @@ export interface LocalFinance {
 export const EMPTY_LOCAL: LocalFinance = { data: EMPTY_FINANCE, version: 0, dirty: false };
 
 export const isEmptyFinance = (d: FinanceData) =>
-  !d.incomes.length && !d.expenses.length && !d.debts.length && d.reserve === 0;
+  !d.incomes.length && !d.expenses.length && !d.debts.length && !d.contributions.length && d.reserve === 0 && !d.wallet.url;
 
 export function loadFinance(userId: string): LocalFinance {
   const v = read(key("gastos", userId)) as Raw | null;
@@ -149,6 +177,10 @@ export function toCsv(data: FinanceData, today: string): string {
     line(["GASTOS"]),
     line(["Descrição", "Categoria", "Valor", "Período"]),
     ...data.expenses.map((e) => line([e.name, CATEGORIES[e.category].label, e.amount, period(e)])),
+    "",
+    line(["APORTES"]),
+    line(["Descrição", "Valor", "Período"]),
+    ...data.contributions.map((c) => line([c.name, c.amount, period(c)])),
   ];
   return `\uFEFF${out.join("\r\n")}`;
 }
