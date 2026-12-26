@@ -17,6 +17,7 @@ npm run dev
 - **Acompanhamento** — desempenho da carteira vs CDI (base 100, períodos 1M/3M/6M/1A), evolução diária registrada do patrimônio, destaques do dia e rastreio por ativo
 - **Análise** — alocação por classe, peso por ativo, concentração, nota de diversificação, comparação com o perfil e pontos de atenção
 - **Sugestões** — assistente por regras (sem IA externa): questionário de perfil, resumo, diversificação, rebalanceamento e plano de aporte por classe; conteúdo educativo
+- **Gastos** — renda por trabalho (vários CLT/PJ) e extras, contas parceladas com data de término, adiantamentos (parcelas do fim ou valor, com desconto), gastos fixos e avulsos, painel com diagnóstico e projeção de 12 meses, e simulador de quitação; exporta planilha CSV e backup JSON
 - **Juros Simples** — calculadora com período em meses ou anos + aportes mensais/anuais
 - **Juros Compostos** — calculadora com período em meses ou anos + aportes mensais/anuais
 - **Tema claro/escuro** — alternável pelo ícone ☀️/🌙 no navbar
@@ -30,6 +31,14 @@ Toda a matemática fica em `src/utils/interest.ts` e é simulada mês a mês (a 
 - **Juros compostos** — incidem sobre o saldo acumulado (principal + aportes + juros).
 - **Juros simples** — incidem só sobre o capital aportado (principal + aportes), nunca sobre juros passados.
 - **Aportes** — entram no final do mês (mensal) ou no final de cada 12º mês (anual) e passam a render a partir do mês seguinte.
+
+### Controle de gastos
+
+As contas ficam em `src/utils/finance.ts` e as sugestões (por regras) em `src/utils/financeTips.ts`.
+
+- **Término** — mês da última parcela em aberto. O adiantamento abate as parcelas de trás para frente.
+- **Desconto** — diferença entre o valor cheio abatido e o valor pago. A estimativa usa `parcela / (1 + i)^n`, com `n` meses de antecedência.
+- **Onde fica salvo** — na conta (`/api/finance`), com cópia no navegador. Se o backend estiver fora do ar, a alteração fica local e é enviada depois. Se outro aparelho gravou antes, o app pergunta qual versão manter.
 
 ## Segurança
 
