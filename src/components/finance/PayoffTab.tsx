@@ -15,7 +15,8 @@ const months = (n: number) => `${n} ${n === 1 ? "mês" : "meses"}`;
 
 export function PayoffTab({ store, month }: { store: FinanceStore; month: string }) {
   const { data } = store;
-  const spare = Math.max(0, monthSummary(data, month).balance);
+  const { balance, invested } = monthSummary(data, month);
+  const spare = Math.max(0, balance);
   const [text, setText] = useState(moneyText(Math.floor(spare / 2)));
   const [strategy, setStrategy] = useState<Strategy>("juros");
   const [roll, setRoll] = useState(true);
@@ -52,8 +53,10 @@ export function PayoffTab({ store, month }: { store: FinanceStore; month: string
               extra === null
                 ? "Valor inválido; usando R$ 0,00."
                 : spare > 0
-                  ? `Sobram ${fmtBRL(spare)} neste mês.`
-                  : "Neste mês não sobra dinheiro."
+                  ? `Sobram ${fmtBRL(spare)} neste mês${invested > 0 ? `, já descontados ${fmtBRL(invested)} de aportes` : ""}.`
+                  : invested > 0
+                    ? `Neste mês não sobra dinheiro depois de ${fmtBRL(invested)} de aportes.`
+                    : "Neste mês não sobra dinheiro."
             }
           />
           <div className="flex flex-col gap-1">
@@ -91,7 +94,7 @@ export function PayoffTab({ store, month }: { store: FinanceStore; month: string
       </div>
 
       <Card title="Ordem de quitação">
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
           <table className="w-full text-sm min-w-[420px]">
             <thead>
               <tr className="text-xs text-[var(--text-muted)] border-b border-[var(--border)]">

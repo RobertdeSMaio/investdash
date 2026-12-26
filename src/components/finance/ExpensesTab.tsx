@@ -80,7 +80,7 @@ export function ExpensesTab({ store, month }: { store: FinanceStore; month: stri
         {!list.length ? (
           <EmptyState>Nenhum gasto lançado neste mês.</EmptyState>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="w-full text-sm min-w-[560px]">
               <thead>
                 <tr className="text-xs text-[var(--text-muted)] border-b border-[var(--border)]">

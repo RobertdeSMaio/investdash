@@ -1,7 +1,7 @@
 import { Pencil, Trash2, X } from "lucide-react";
 import { useEffect, useId } from "react";
 
-const CONTROL =
+export const CONTROL =
   "w-full rounded-lg bg-[var(--bg-tertiary)] border border-[var(--border)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-emerald-500";
 
 export const PRIMARY_BUTTON =
@@ -15,6 +15,7 @@ export function Modal({
   error,
   onClose,
   onSubmit,
+  wide = false,
   children,
 }: {
   title: string;
@@ -22,6 +23,7 @@ export function Modal({
   error?: string;
   onClose: () => void;
   onSubmit: () => void;
+  wide?: boolean;
   children: React.ReactNode;
 }) {
   const titleId = useId();
@@ -37,7 +39,7 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="bg-[var(--bg-secondary)] border border-[var(--border)] rounded-2xl w-full max-w-md max-h-[90vh] overflow-y-auto shadow-2xl"
+        className={`bg-[var(--bg-secondary)] border border-[var(--border)] rounded-2xl w-full ${wide ? "max-w-2xl" : "max-w-md"} max-h-[90vh] overflow-y-auto shadow-2xl`}
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border)]">
           <h2 id={titleId} className="font-semibold text-[var(--text-primary)]">{title}</h2>

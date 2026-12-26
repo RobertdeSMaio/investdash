@@ -86,7 +86,7 @@ export function IncomeTab({ store, month }: { store: FinanceStore; month: string
         {!sorted.length ? (
           <EmptyState>Nenhuma renda cadastrada. Comece pelo salário do seu trabalho principal.</EmptyState>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="w-full text-sm min-w-[560px]">
               <thead>
                 <tr className="text-xs text-[var(--text-muted)] border-b border-[var(--border)]">
