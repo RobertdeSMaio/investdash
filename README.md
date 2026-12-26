@@ -41,6 +41,7 @@ As contas ficam em `src/utils/finance.ts` e as sugestões (por regras) em `src/u
 - **Aportes** — saem da sobra do mês, mas não contam como gasto. O diagnóstico usa a sobra antes deles.
 - **Patrimônio líquido** — valor atual da carteira + reserva − parcelas em aberto. A projeção de 12 meses usa só aportes e parcelas já lançados, sem rendimento.
 - **Importar carteira** — `src/utils/walletImport.ts` lê a tabela colada (precisa do cabeçalho com quantidade e preço médio). Renda fixa, Tesouro e cripto não são lidos.
+- **Família** — duas pessoas, por convite que precisa ser aceito (`/api/family`). O servidor entrega ao outro só gastos e contas; a renda, só se a pessoa marcar. Investimentos, aportes e reserva não saem da conta. Só aceita convite quem confirmou o e-mail.
 - **Ordem do deploy** — publique o backend antes do front: a versão antiga dele descarta os aportes sem avisar.
 - **Onde fica salvo** — na conta (`/api/finance`), com cópia no navegador. Se o backend estiver fora do ar, a alteração fica local e é enviada depois. Se outro aparelho gravou antes, o app pergunta qual versão manter.
 
