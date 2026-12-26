@@ -4,12 +4,14 @@ import { useSearchParams } from "react-router-dom";
 import { DebtsTab } from "../components/finance/DebtsTab";
 import { ExpensesTab } from "../components/finance/ExpensesTab";
 import { GHOST_BUTTON } from "../components/finance/form";
+import { FamilyTab } from "../components/finance/FamilyTab";
 import { InvestmentsTab } from "../components/finance/InvestmentsTab";
 import { IncomeTab } from "../components/finance/IncomeTab";
 import { OverviewTab } from "../components/finance/OverviewTab";
 import { PayoffTab } from "../components/finance/PayoffTab";
 import { NavBar } from "../components/NavBar";
 import { PageHeader } from "../components/shared/ui";
+import { useFamily } from "../hooks/useFamily";
 import { usePortfolio } from "../hooks/usePortfolio";
 import { useFinance, type FinanceStore } from "../hooks/useFinance";
 import { addMonths, dayOf, fmtMonth, monthOf } from "../utils/finance";
@@ -22,6 +24,7 @@ const TABS = [
   ["gastos", "Gastos"],
   ["investimentos", "Investimentos"],
   ["plano", "Plano de quitação"],
+  ["familia", "Família"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
@@ -63,6 +66,8 @@ function SyncStatus({ store }: { store: FinanceStore }) {
 export default function Finance() {
   const store = useFinance();
   const portfolio = usePortfolio();
+  const family = useFamily();
+  const invited = !!family.state?.received.length && !family.state.family;
   const [params, setParams] = useSearchParams();
   const now = new Date();
   const today = dayOf(now);
@@ -71,7 +76,7 @@ export default function Finance() {
   const [notice, setNotice] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
   const tab: Tab = TABS.find(([id]) => id === params.get("aba"))?.[0] ?? "painel";
-  const showMonth = tab === "painel" || tab === "renda" || tab === "gastos" || tab === "investimentos";
+  const showMonth = tab === "painel" || tab === "renda" || tab === "gastos" || tab === "investimentos" || (tab === "familia" && !!family.state?.family);
 
   const restore = async (file: File) => {
     let parsed = null;
@@ -151,6 +156,9 @@ export default function Finance() {
                 }`}
               >
                 {label}
+                {id === "familia" && invited && (
+                  <span className="ml-1.5 text-[11px] text-amber-400">convite</span>
+                )}
               </button>
             ))}
           </nav>
@@ -174,6 +182,7 @@ export default function Finance() {
         {tab === "contas" && <DebtsTab store={store} month={current} today={today} />}
         {tab === "gastos" && <ExpensesTab store={store} month={month} />}
         {tab === "investimentos" && <InvestmentsTab store={store} portfolio={portfolio} month={month} current={current} />}
+        {tab === "familia" && <FamilyTab store={store} family={family} month={month} today={today} />}
         {tab === "plano" && <PayoffTab store={store} month={current} />}
       </main>
     </div>
