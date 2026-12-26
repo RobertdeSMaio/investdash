@@ -8,6 +8,7 @@ const LINKS = [
   { to: "/acompanhamento", label: "Acompanhamento" },
   { to: "/analise", label: "Análise" },
   { to: "/sugestoes", label: "Sugestões" },
+  { to: "/gastos", label: "Gastos" },
   { to: "/juros-simples", label: "Juros Simples" },
   { to: "/juros-compostos", label: "Juros Compostos" },
 ];
