@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { financeService, type RemoteFinance } from "../services/financeService";
-import type { Advance, Debt, Expense, FinanceData, Income } from "../utils/finance";
+import type { Advance, Contribution, Debt, Expense, FinanceData, Income, Wallet } from "../utils/finance";
 import { EMPTY_LOCAL, isEmptyFinance, loadFinance, saveFinance, type LocalFinance } from "../utils/financeStorage";
 import { useAuth } from "./useAuth";
 
@@ -155,6 +155,9 @@ export function useFinance() {
     addAdvance: (id: string, a: Advance) => editDebt(id, (d) => ({ ...d, advances: [...d.advances, a] })),
     removeAdvance: (id: string, advanceId: string) =>
       editDebt(id, (d) => ({ ...d, advances: drop(d.advances, advanceId) })),
+    saveContribution: (c: Contribution) => commit({ ...data, contributions: upsert(data.contributions, c) }),
+    removeContribution: (id: string) => commit({ ...data, contributions: drop(data.contributions, id) }),
+    setWallet: (wallet: Wallet) => commit({ ...data, wallet }),
     setReserve: (reserve: number) => commit({ ...data, reserve }),
   };
 }

@@ -1,5 +1,6 @@
 import { fmtBRL } from "./assetMeta";
 import {
+  activeIn,
   addMonths,
   CATEGORIES,
   categoryTotals,
@@ -50,13 +51,21 @@ export function financialHealth(data: FinanceData, month: string, today: string)
     };
   }
   const commitment = s.parcels / s.income;
-  const spare = s.balance / s.income;
+  const spare = s.free / s.income;
+  const before = s.invested > 0 ? " antes dos aportes" : "";
   const late = data.debts.some((d) => debtStatus(d, today).overdue > 0);
-  if (s.balance < 0) {
+  if (s.free < 0) {
     return {
       level: "vermelho",
       title: "No vermelho",
-      detail: `As saídas passam da renda em ${fmtBRL(-s.balance)} neste mês.`,
+      detail: `As saídas passam da renda em ${fmtBRL(-s.free)} neste mês${s.invested > 0 ? ", sem contar os aportes" : ""}.`,
+    };
+  }
+  if (s.balance < 0) {
+    return {
+      level: "apertado",
+      title: "Apertado",
+      detail: `As contas cabem na renda, mas os aportes passam do que sobra em ${fmtBRL(-s.balance)}.`,
     };
   }
   if (late || spare < 0.1 || commitment > LIMITS.parcelsAttention) {
@@ -64,13 +73,13 @@ export function financialHealth(data: FinanceData, month: string, today: string)
       ? "há parcela em atraso"
       : commitment > LIMITS.parcelsAttention
         ? `as parcelas levam ${pct(commitment)} da renda`
-        : `sobram só ${pct(spare)} da renda`;
+        : `sobram só ${pct(spare)} da renda${before}`;
     return { level: "apertado", title: "Apertado", detail: `O mês fecha, mas ${why}.` };
   }
   if (spare < 0.2) {
-    return { level: "equilibrado", title: "Equilibrado", detail: `Sobram ${pct(spare)} da renda no mês.` };
+    return { level: "equilibrado", title: "Equilibrado", detail: `Sobram ${pct(spare)} da renda no mês${before}.` };
   }
-  return { level: "saudavel", title: "Saudável", detail: `Sobram ${pct(spare)} da renda e as parcelas cabem no orçamento.` };
+  return { level: "saudavel", title: "Saudável", detail: `Sobram ${pct(spare)} da renda${before} e as parcelas cabem no orçamento.` };
 }
 
 export function financeTips(data: FinanceData, month: string, today: string): Insight[] {
@@ -90,7 +99,16 @@ export function financeTips(data: FinanceData, month: string, today: string): In
   const lifestyle = cats.filter((c) => CATEGORIES[c.category].group === "estilo");
   const topLifestyle = lifestyle[0];
 
-  if (s.balance < 0) {
+  if (s.balance < 0 && s.invested > 0) {
+    add(
+      "aporte-maior",
+      "alerta",
+      `Faltam ${fmtBRL(-s.balance)} para fechar o mês com os aportes`,
+      s.free > 0
+        ? `Sobram ${fmtBRL(s.free)} e os aportes somam ${fmtBRL(s.invested)}. Para não faltar, o aporte precisa caber nessa sobra.`
+        : `O mês já fecha sem sobra antes do aporte de ${fmtBRL(s.invested)}. Aportar assim costuma virar dívida.`,
+    );
+  } else if (s.balance < 0) {
     add(
       "deficit",
       "alerta",
@@ -141,6 +159,28 @@ export function financeTips(data: FinanceData, month: string, today: string): In
       `${d.debt.name}: juros de ${String(d.debt.rate).replace(".", ",")}% ao mês`,
       "É a dívida que mais cresce. Priorize os adiantamentos nela e compare com um crédito mais barato (portabilidade ou renegociação).",
     );
+  }
+
+  const monthly = round2(
+    data.contributions.filter((c) => c.recurring && activeIn(c, month)).reduce((v, c) => v + c.amount, 0),
+  );
+  if (monthly > 0 && open.length) {
+    const base = simulatePayoff(data.debts, month, 0, "juros", false);
+    const plan = simulatePayoff(data.debts, month, monthly, "juros", false);
+    const gain = base.finish && plan.finish ? diffMonths(plan.finish, base.finish) : 0;
+    const top = Math.max(...open.map((d) => d.debt.rate));
+    const saved = round2(base.totalPaid - plan.totalPaid);
+    if (gain > 0 || saved > 0) {
+      add(
+        "aporte-divida",
+        top >= LIMITS.highRate ? "atencao" : "info",
+        `Aporte de ${fmtBRL(monthly)} por mês ou adiantar parcelas?`,
+        `Nas parcelas, esse valor levaria o fim das contas de ${fmtMonth(base.finish as string)} para ${fmtMonth(plan.finish as string)}` +
+          (top > 0
+            ? `, com cerca de ${fmtBRL(saved)} a menos em juros. Compare: sua dívida mais cara cobra ${String(top).replace(".", ",")}% ao mês.`
+            : ". Informe os juros das contas para comparar com o rendimento dos investimentos."),
+      );
+    }
   }
 
   const lifestyleTotal = lifestyle.reduce((v, c) => v + c.value, 0);

@@ -4,11 +4,13 @@ import { useSearchParams } from "react-router-dom";
 import { DebtsTab } from "../components/finance/DebtsTab";
 import { ExpensesTab } from "../components/finance/ExpensesTab";
 import { GHOST_BUTTON } from "../components/finance/form";
+import { InvestmentsTab } from "../components/finance/InvestmentsTab";
 import { IncomeTab } from "../components/finance/IncomeTab";
 import { OverviewTab } from "../components/finance/OverviewTab";
 import { PayoffTab } from "../components/finance/PayoffTab";
 import { NavBar } from "../components/NavBar";
 import { PageHeader } from "../components/shared/ui";
+import { usePortfolio } from "../hooks/usePortfolio";
 import { useFinance, type FinanceStore } from "../hooks/useFinance";
 import { addMonths, dayOf, fmtMonth, monthOf } from "../utils/finance";
 import { download, parseFinance, toCsv } from "../utils/financeStorage";
@@ -18,6 +20,7 @@ const TABS = [
   ["renda", "Renda"],
   ["contas", "Contas"],
   ["gastos", "Gastos"],
+  ["investimentos", "Investimentos"],
   ["plano", "Plano de quitação"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
@@ -59,6 +62,7 @@ function SyncStatus({ store }: { store: FinanceStore }) {
 
 export default function Finance() {
   const store = useFinance();
+  const portfolio = usePortfolio();
   const [params, setParams] = useSearchParams();
   const now = new Date();
   const today = dayOf(now);
@@ -67,7 +71,7 @@ export default function Finance() {
   const [notice, setNotice] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
   const tab: Tab = TABS.find(([id]) => id === params.get("aba"))?.[0] ?? "painel";
-  const showMonth = tab === "painel" || tab === "renda" || tab === "gastos";
+  const showMonth = tab === "painel" || tab === "renda" || tab === "gastos" || tab === "investimentos";
 
   const restore = async (file: File) => {
     let parsed = null;
@@ -79,7 +83,7 @@ export default function Finance() {
       }
     }
     if (!parsed) return setNotice("Este arquivo não é um backup válido de Gastos.");
-    const total = parsed.incomes.length + parsed.expenses.length + parsed.debts.length;
+    const total = parsed.incomes.length + parsed.expenses.length + parsed.debts.length + parsed.contributions.length;
     if (!confirm(`Substituir os dados atuais pelos ${total} registro(s) do backup?`)) return;
     store.replaceAll(parsed);
     setNotice(`Backup restaurado: ${total} registro(s).`);
@@ -91,7 +95,7 @@ export default function Finance() {
       <main className="max-w-6xl mx-auto px-4 py-8 flex flex-col gap-6">
         <PageHeader
           title="Controle de gastos"
-          subtitle="Renda, contas parceladas e o caminho para sair das dívidas"
+          subtitle="Renda, contas, aportes e o caminho para sair das dívidas"
           action={
             <div className="flex flex-wrap gap-2">
               <button
@@ -165,10 +169,11 @@ export default function Finance() {
           )}
         </div>
 
-        {tab === "painel" && <OverviewTab store={store} month={month} today={today} />}
+        {tab === "painel" && <OverviewTab store={store} portfolio={portfolio} month={month} current={current} today={today} />}
         {tab === "renda" && <IncomeTab store={store} month={month} />}
         {tab === "contas" && <DebtsTab store={store} month={current} today={today} />}
         {tab === "gastos" && <ExpensesTab store={store} month={month} />}
+        {tab === "investimentos" && <InvestmentsTab store={store} portfolio={portfolio} month={month} current={current} />}
         {tab === "plano" && <PayoffTab store={store} month={current} />}
       </main>
     </div>

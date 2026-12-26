@@ -7,11 +7,13 @@ import {
   Plus,
   RefreshCw,
   Trash2,
+  Upload,
   TrendingDown,
   TrendingUp,
   X,
 } from "lucide-react";
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { NavBar } from "../components/NavBar";
 import { EmailConfirmBanner } from "../components/shared/EmailConfirmBanner";
 import { usePortfolio } from "../hooks/usePortfolio";
@@ -311,6 +313,13 @@ export default function Home() {
           <h1 className="text-xl font-bold text-[var(--text-primary)]">
             Carteira
           </h1>
+          <div className="flex items-center gap-2">
+          <Link
+            to="/gastos?aba=investimentos"
+            className="flex items-center gap-2 border border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-sm px-3 py-2 rounded-lg transition"
+          >
+            <Upload size={15} /> Importar
+          </Link>
           <button
             onClick={() => {
               setEditingAsset(undefined);
@@ -320,6 +329,7 @@ export default function Home() {
           >
             <Plus size={16} /> Adicionar ativo
           </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">

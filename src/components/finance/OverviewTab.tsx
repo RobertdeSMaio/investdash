@@ -2,6 +2,7 @@ import { BarController, LineController, Chart as ChartJS } from "chart.js";
 import { useMemo, useState } from "react";
 import { Chart } from "react-chartjs-2";
 import type { FinanceStore } from "../../hooks/useFinance";
+import type { usePortfolio } from "../../hooks/usePortfolio";
 import { fmtBRL } from "../../utils/assetMeta";
 import {
   CATEGORIES,
@@ -17,6 +18,7 @@ import { financeTips, financialHealth, LIMITS, type HealthLevel } from "../../ut
 import { useChartTheme } from "../charts/chartTheme";
 import { Card, EmptyState, SeverityBadge, StatTile } from "../shared/ui";
 import { Field, GHOST_BUTTON, Modal } from "./form";
+import { NetWorthCard } from "./NetWorthCard";
 
 ChartJS.register(BarController, LineController);
 
@@ -53,7 +55,13 @@ function ReserveModal({ value, onClose, onSave }: { value: number; onClose: () =
   );
 }
 
-export function OverviewTab({ store, month, today }: { store: FinanceStore; month: string; today: string }) {
+export function OverviewTab({ store, portfolio, month, current, today }: {
+  store: FinanceStore;
+  portfolio: ReturnType<typeof usePortfolio>;
+  month: string;
+  current: string;
+  today: string;
+}) {
   const { data } = store;
   const chart = useChartTheme();
   const [reserveOpen, setReserveOpen] = useState(false);
@@ -70,9 +78,9 @@ export function OverviewTab({ store, month, today }: { store: FinanceStore; mont
   const commitment = s.income > 0 ? s.parcels / s.income : null;
   const debtLeft = debts.reduce((v, d) => v + d.remaining, 0);
   const free = debts.length ? debts[debts.length - 1].end : null;
-  const colors = { parcels: chart.classes.fii, fixed: chart.classes.acao, variable: chart.classes.stock };
+  const colors = { parcels: chart.classes.fii, fixed: chart.classes.acao, variable: chart.classes.stock, invested: chart.classes.etf };
   const maxCat = cats[0]?.value ?? 1;
-  const hasFlow = months.some((m) => m.income || m.out);
+  const hasFlow = months.some((m) => m.income || m.out || m.invested);
 
   const bar = (label: string, color: string, pick: (m: (typeof months)[number]) => number) => ({
     type: "bar" as const,
@@ -96,13 +104,20 @@ export function OverviewTab({ store, month, today }: { store: FinanceStore; mont
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <StatTile label="Renda do mês" value={fmtBRL(s.income)} />
         <StatTile label="Saídas do mês" value={fmtBRL(s.out)} hint={s.advances > 0 ? `Inclui ${fmtBRL(s.advances)} de adiantamentos` : undefined} />
-        <StatTile label={s.balance >= 0 ? "Sobra no mês" : "Falta no mês"} value={fmtBRL(Math.abs(s.balance))} tone={s.income || s.out ? (s.balance >= 0 ? "good" : "bad") : "neutral"} />
+        <StatTile label="Aportes do mês" value={fmtBRL(s.invested)} hint={s.income > 0 && s.invested > 0 ? `${Math.round((s.invested / s.income) * 100)}% da renda` : undefined} />
+        <StatTile label={s.balance >= 0 ? "Sobra no mês" : "Falta no mês"} value={fmtBRL(Math.abs(s.balance))} tone={s.income || s.out || s.invested ? (s.balance >= 0 ? "good" : "bad") : "neutral"} hint={s.invested > 0 ? `Antes dos aportes: ${fmtBRL(s.free)}` : undefined} />
         <StatTile label="Renda presa em parcelas" value={commitment != null ? `${Math.round(commitment * 100)}%` : "—"} tone={commitment != null && commitment > LIMITS.parcelsAttention ? "bad" : "neutral"} hint={`Referência: até ${LIMITS.parcelsAttention * 100}%`} />
         <StatTile label="Dívida em aberto" value={fmtBRL(debtLeft)} hint={`${debts.length} conta(s)`} />
         <StatTile label="Livre das parcelas em" value={free ? fmtMonth(free) : "—"} />
         <StatTile label="Reserva" value={fmtBRL(data.reserve)} />
-        <button onClick={() => setReserveOpen(true)} className={`${GHOST_BUTTON} rounded-xl min-h-16`}>Atualizar reserva</button>
       </div>
+
+      <NetWorthCard
+        store={store}
+        portfolio={portfolio}
+        month={current}
+        action={<button onClick={() => setReserveOpen(true)} className={`${GHOST_BUTTON} shrink-0`}>Atualizar reserva</button>}
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Card title="O que pode melhorar" subtitle="Calculado pelos seus lançamentos, do mais urgente ao menos">
@@ -149,10 +164,10 @@ export function OverviewTab({ store, month, today }: { store: FinanceStore; mont
 
       <Card
         title="Próximos 12 meses"
-        subtitle="Renda e saídas já lançadas; gastos avulsos futuros não entram"
+        subtitle="Renda, saídas e aportes já lançados; gastos avulsos futuros não entram"
         action={
           <div className="flex flex-wrap justify-end gap-3 text-xs text-[var(--text-secondary)]">
-            {[["Parcelas", colors.parcels], ["Fixos", colors.fixed], ["Avulsos e adiantamentos", colors.variable]].map(([l, c]) => (
+            {[["Parcelas", colors.parcels], ["Fixos", colors.fixed], ["Avulsos e adiantamentos", colors.variable], ["Aportes", colors.invested]].map(([l, c]) => (
               <span key={l} className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: c }} />{l}</span>
             ))}
             <span className="flex items-center gap-1.5"><span className="w-5" style={{ borderTop: `2px solid ${chart.text}` }} />Renda</span>
@@ -163,7 +178,7 @@ export function OverviewTab({ store, month, today }: { store: FinanceStore; mont
           <div style={{ height: 280 }}>
             <Chart
               type="bar"
-              aria-label="Gráfico de renda e saídas dos próximos 12 meses"
+              aria-label="Gráfico de renda, saídas e aportes dos próximos 12 meses"
               data={{
                 labels: months.map((m) => fmtMonthShort(m.month)),
                 datasets: [
@@ -171,6 +186,7 @@ export function OverviewTab({ store, month, today }: { store: FinanceStore; mont
                   bar("Parcelas", colors.parcels, (m) => m.parcels),
                   bar("Fixos", colors.fixed, (m) => m.fixed),
                   bar("Avulsos e adiantamentos", colors.variable, (m) => m.variable + m.advances),
+                  bar("Aportes", colors.invested, (m) => m.invested),
                 ],
               }}
               options={{

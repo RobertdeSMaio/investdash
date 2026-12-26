@@ -17,7 +17,7 @@ npm run dev
 - **Acompanhamento** — desempenho da carteira vs CDI (base 100, períodos 1M/3M/6M/1A), evolução diária registrada do patrimônio, destaques do dia e rastreio por ativo
 - **Análise** — alocação por classe, peso por ativo, concentração, nota de diversificação, comparação com o perfil e pontos de atenção
 - **Sugestões** — assistente por regras (sem IA externa): questionário de perfil, resumo, diversificação, rebalanceamento e plano de aporte por classe; conteúdo educativo
-- **Gastos** — renda por trabalho (vários CLT/PJ) e extras, contas parceladas com data de término, adiantamentos (parcelas do fim ou valor, com desconto), gastos fixos e avulsos, painel com diagnóstico e projeção de 12 meses, e simulador de quitação; exporta planilha CSV e backup JSON
+- **Gastos** — renda por trabalho (vários CLT/PJ) e extras, contas parceladas com data de término, adiantamentos (parcelas do fim ou valor, com desconto), gastos fixos e avulsos, aportes, patrimônio líquido (carteira + reserva − dívidas), importação da carteira colando a tabela do Investidor10, painel com diagnóstico e projeção de 12 meses, e simulador de quitação; exporta planilha CSV e backup JSON
 - **Juros Simples** — calculadora com período em meses ou anos + aportes mensais/anuais
 - **Juros Compostos** — calculadora com período em meses ou anos + aportes mensais/anuais
 - **Tema claro/escuro** — alternável pelo ícone ☀️/🌙 no navbar
@@ -38,6 +38,10 @@ As contas ficam em `src/utils/finance.ts` e as sugestões (por regras) em `src/u
 
 - **Término** — mês da última parcela em aberto. O adiantamento abate as parcelas de trás para frente.
 - **Desconto** — diferença entre o valor cheio abatido e o valor pago. A estimativa usa `parcela / (1 + i)^n`, com `n` meses de antecedência.
+- **Aportes** — saem da sobra do mês, mas não contam como gasto. O diagnóstico usa a sobra antes deles.
+- **Patrimônio líquido** — valor atual da carteira + reserva − parcelas em aberto. A projeção de 12 meses usa só aportes e parcelas já lançados, sem rendimento.
+- **Importar carteira** — `src/utils/walletImport.ts` lê a tabela colada (precisa do cabeçalho com quantidade e preço médio). Renda fixa, Tesouro e cripto não são lidos.
+- **Ordem do deploy** — publique o backend antes do front: a versão antiga dele descarta os aportes sem avisar.
 - **Onde fica salvo** — na conta (`/api/finance`), com cópia no navegador. Se o backend estiver fora do ar, a alteração fica local e é enviada depois. Se outro aparelho gravou antes, o app pergunta qual versão manter.
 
 ## Segurança

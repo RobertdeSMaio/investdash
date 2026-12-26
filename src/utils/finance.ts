@@ -59,14 +59,40 @@ export interface Debt {
   advances: Advance[];
 }
 
+/** Dinheiro que sai do mês para os investimentos; não é gasto. */
+export interface Contribution {
+  id: string;
+  name: string;
+  amount: number;
+  recurring: boolean;
+  start: string;
+  end: string | null;
+}
+
+export interface Wallet {
+  /** Link da carteira no Investidor10; só abre a página, nada é lido de lá. */
+  url: string;
+  /** A reserva já está entre os ativos da carteira; evita contar duas vezes. */
+  includesReserve: boolean;
+}
+
 export interface FinanceData {
   incomes: Income[];
   expenses: Expense[];
   debts: Debt[];
+  contributions: Contribution[];
   reserve: number;
+  wallet: Wallet;
 }
 
-export const EMPTY_FINANCE: FinanceData = { incomes: [], expenses: [], debts: [], reserve: 0 };
+export const EMPTY_FINANCE: FinanceData = {
+  incomes: [],
+  expenses: [],
+  debts: [],
+  contributions: [],
+  reserve: 0,
+  wallet: { url: "", includesReserve: false },
+};
 
 export const INCOME_LABELS: Record<IncomeKind, string> = {
   clt: "CLT",
@@ -122,7 +148,7 @@ export function dueDate(month: string, day: number): string {
   return `${month}-${String(Math.min(day, last)).padStart(2, "0")}`;
 }
 
-const activeIn = (x: { recurring: boolean; start: string; end: string | null }, m: string) =>
+export const activeIn = (x: { recurring: boolean; start: string; end: string | null }, m: string) =>
   x.recurring ? x.start <= m && (x.end === null || m <= x.end) : x.start === m;
 
 export interface Parcel {
@@ -215,6 +241,11 @@ export interface MonthSummary {
   parcels: number;
   advances: number;
   out: number;
+  /** Aportes do mês; ficam fora de `out`. */
+  invested: number;
+  /** Renda menos saídas, antes dos aportes. */
+  free: number;
+  /** O que sobra depois dos aportes. */
   balance: number;
 }
 
@@ -227,6 +258,8 @@ export function monthSummary(data: FinanceData, month: string): MonthSummary {
   const parcels = sum(data.debts, (d) => sum(parcelsOf(d).filter((p) => p.month === month), (p) => p.value));
   const advances = sum(data.debts, (d) => sum(d.advances.filter((a) => a.date.startsWith(month)), (a) => a.paid));
   const out = round2(fixed + variable + parcels + advances);
+  const invested = sum(data.contributions.filter((c) => activeIn(c, month)), (c) => c.amount);
+  const free = round2(income - out);
   return {
     month,
     income,
@@ -236,12 +269,42 @@ export function monthSummary(data: FinanceData, month: string): MonthSummary {
     parcels,
     advances,
     out,
-    balance: round2(income - out),
+    invested,
+    free,
+    balance: round2(free - invested),
   };
 }
 
 export const projection = (data: FinanceData, from: string, months: number) =>
   Array.from({ length: months }, (_, i) => monthSummary(data, addMonths(from, i)));
+
+export interface NetWorth {
+  investments: number;
+  reserve: number;
+  debts: number;
+  net: number;
+  /** Em 12 meses, só com aportes e parcelas já lançados, sem rendimento. */
+  nextAdded: number;
+  nextDebts: number;
+  nextNet: number;
+}
+
+export function netWorth(data: FinanceData, investments: number, month: string): NetWorth {
+  const reserve = data.wallet.includesReserve ? 0 : data.reserve;
+  const open = data.debts.flatMap((d) => parcelsOf(d).filter((p) => !p.paid));
+  const debts = sum(open, (p) => p.value);
+  const nextAdded = sum(projection(data, addMonths(month, 1), 12), (m) => m.invested);
+  const nextDebts = sum(open.filter((p) => p.month > addMonths(month, 12)), (p) => p.value);
+  return {
+    investments: round2(investments),
+    reserve,
+    debts,
+    net: round2(investments + reserve - debts),
+    nextAdded,
+    nextDebts,
+    nextNet: round2(investments + reserve + nextAdded - nextDebts),
+  };
+}
 
 export interface CategoryTotal {
   category: Category;
