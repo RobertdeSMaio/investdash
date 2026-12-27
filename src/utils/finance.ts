@@ -44,6 +44,19 @@ export interface Advance {
   paid: number;
 }
 
+/**
+ * Financiamento pela tabela Price. O saldo vem do banco; daí em diante o app calcula
+ * juros e amortização. `total` da conta guarda parcela x quantidade.
+ */
+export interface Financing {
+  /** Saldo devedor informado, já sem o que foi amortizado até ali. */
+  balance: number;
+  /** Quantas parcelas estavam pagas quando o saldo foi informado. */
+  paidAt: number;
+  /** Quantos adiantamentos (do início da lista) já estão descontados nesse saldo. */
+  included: number;
+}
+
 export interface Debt {
   id: string;
   name: string;
@@ -57,6 +70,7 @@ export interface Debt {
   /** Juros ao mês, em %. */
   rate: number;
   advances: Advance[];
+  financing?: Financing;
 }
 
 /** Dinheiro que sai do mês para os investimentos; não é gasto. */
@@ -156,19 +170,56 @@ export interface Parcel {
   month: string;
   value: number;
   paid: boolean;
+  /** Quanto da parcela abate a dívida; o resto é juros e taxas. */
+  principal: number;
+  /** Seguros e taxas, que não têm desconto ao adiantar. */
+  fee: number;
 }
 
 /** Valor da parcela; a última absorve a diferença de centavos da divisão. */
 export const parcelValue = (d: Pick<Debt, "total" | "count">) => round2(d.total / d.count);
 
+/** Parcela fixa (juros + amortização) da tabela Price; `rate` em % ao mês. */
+export function pricePayment(balance: number, rate: number, n: number): number {
+  const i = rate / 100;
+  return i > 0 ? (balance * i) / (1 - Math.pow(1 + i, -n)) : balance / n;
+}
+
+/** Amortizações extras reduzem o prazo: a parcela continua igual e a conta acaba antes. */
+function financingParcels(d: Debt, f: Financing): Parcel[] {
+  const parcel = parcelValue(d);
+  const list: Parcel[] = Array.from({ length: f.paidAt }, (_, i) => ({
+    index: i, month: addMonths(d.first, i), value: parcel, paid: true, principal: 0, fee: 0,
+  }));
+  const i = d.rate / 100;
+  const payment = pricePayment(f.balance, d.rate, d.count - f.paidAt);
+  const fee = Math.max(0, parcel - payment);
+  const extra = d.advances.slice(f.included).sort((a, b) => a.date.localeCompare(b.date));
+  let balance = f.balance;
+  for (let index = f.paidAt; index < d.count; index++) {
+    const month = addMonths(d.first, index);
+    const due = dueDate(month, d.dueDay);
+    while (extra.length && extra[0].date <= due) balance -= (extra.shift() as Advance).abated;
+    if (balance < 0.01) break;
+    const interest = balance * i;
+    const principal = index === d.count - 1 ? balance : Math.min(balance, payment - interest);
+    list.push({ index, month, value: round2(principal + interest + fee), paid: index < d.paid, principal, fee });
+    balance -= principal;
+  }
+  return list;
+}
+
 /** Parcelas que ainda existem, já sem o que foi adiantado (abatido de trás para frente). */
 export function parcelsOf(d: Debt): Parcel[] {
+  if (d.financing) return financingParcels(d, d.financing);
   const base = parcelValue(d);
   const list: Parcel[] = Array.from({ length: d.count }, (_, i) => ({
     index: i,
     month: addMonths(d.first, i),
     value: i === d.count - 1 ? round2(d.total - base * (d.count - 1)) : base,
     paid: i < d.paid,
+    principal: 0,
+    fee: 0,
   }));
   let abate = sum(d.advances, (a) => a.abated);
   for (let i = list.length - 1; i >= d.paid && abate > 0; i--) {
@@ -176,12 +227,13 @@ export function parcelsOf(d: Debt): Parcel[] {
     list[i].value = round2(list[i].value - cut);
     abate = round2(abate - cut);
   }
-  return list.filter((p) => p.value > 0);
+  return list.filter((p) => p.value > 0).map((p) => ({ ...p, principal: p.value }));
 }
 
 export interface DebtStatus {
   debt: Debt;
   parcel: number;
+  /** Quanto falta: soma das parcelas ou, em financiamento, o saldo devedor. */
   remaining: number;
   left: number;
   end: string;
@@ -200,7 +252,7 @@ export function debtStatus(d: Debt, today: string): DebtStatus {
   const open = parcels.filter((p) => !p.paid);
   const late = open.filter((p) => dueDate(p.month, d.dueDay) < today);
   const originalEnd = addMonths(d.first, d.count - 1);
-  const remaining = sum(open, (p) => p.value);
+  const remaining = sum(open, (p) => p.principal);
   const lastAdvance = d.advances.map((a) => a.date.slice(0, 7)).sort().pop();
   const lastRegular = d.paid > 0 ? addMonths(d.first, d.paid - 1) : null;
   const end = open.length
@@ -221,7 +273,9 @@ export function debtStatus(d: Debt, today: string): DebtStatus {
     overdue: late.length,
     overdueValue: sum(late, (p) => p.value),
     discount: sum(d.advances, (a) => a.abated - a.paid),
-    progress: d.total > 0 ? Math.min(1, Math.max(0, (d.total - remaining) / d.total)) : 0,
+    progress: d.financing
+      ? (parcels.length - open.length) / Math.max(1, parcels.length)
+      : d.total > 0 ? Math.min(1, Math.max(0, (d.total - remaining) / d.total)) : 0,
   };
 }
 
@@ -292,9 +346,9 @@ export interface NetWorth {
 export function netWorth(data: FinanceData, investments: number, month: string): NetWorth {
   const reserve = data.wallet.includesReserve ? 0 : data.reserve;
   const open = data.debts.flatMap((d) => parcelsOf(d).filter((p) => !p.paid));
-  const debts = sum(open, (p) => p.value);
+  const debts = sum(open, (p) => p.principal);
   const nextAdded = sum(projection(data, addMonths(month, 1), 12), (m) => m.invested);
-  const nextDebts = sum(open.filter((p) => p.month > addMonths(month, 12)), (p) => p.value);
+  const nextDebts = sum(open.filter((p) => p.month > addMonths(month, 12)), (p) => p.principal);
   return {
     investments: round2(investments),
     reserve,
@@ -352,7 +406,7 @@ export function simulatePayoff(
       end: "",
       open: parcelsOf(d)
         .filter((p) => !p.paid)
-        .map((p) => ({ month: p.month < start ? start : p.month, value: p.value })),
+        .map((p) => ({ month: p.month < start ? start : p.month, value: p.value, principal: p.principal, fee: p.fee })),
     }))
     .filter((d) => d.open.length > 0);
   const baseEnd = new Map(work.map((d) => [d.id, d.open[d.open.length - 1].month]));
@@ -374,20 +428,21 @@ export function simulatePayoff(
 
     let cash = extra + (roll && t > 0 ? Math.max(0, budget - due) : 0);
     while (cash >= 0.01) {
-      const saldo = (d: (typeof work)[number]) => d.open.reduce((s, p) => s + p.value, 0);
+      const saldo = (d: (typeof work)[number]) => d.open.reduce((s, p) => s + p.principal, 0);
       const target = work
         .filter((d) => d.open.length)
         .sort((a, b) => (strategy === "juros" ? b.rate - a.rate || saldo(a) - saldo(b) : saldo(a) - saldo(b) || b.rate - a.rate))[0];
       if (!target) break;
       const last = target.open[target.open.length - 1];
       const factor = Math.pow(1 + target.rate, diffMonths(month, last.month));
-      const price = last.value / factor;
+      const price = Math.max(0, last.value - last.fee) / factor;
       if (cash >= price - 0.005) {
         cash -= price;
         totalPaid += price;
         target.open.pop();
         if (!target.open.length) target.end = month;
       } else {
+        last.principal *= 1 - cash / price;
         last.value -= cash * factor;
         totalPaid += cash;
         cash = 0;
