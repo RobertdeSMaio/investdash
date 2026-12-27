@@ -47,7 +47,7 @@ As contas ficam em `src/utils/finance.ts` e as sugestões (por regras) em `src/u
 
 ## Segurança
 
-- **Sessão** — access token só em memória; refresh token em `sessionStorage` (a sessão termina ao fechar a aba). Logout automático após 30 min de inatividade e revogação do refresh token no servidor ao sair.
+- **Sessão** — access token só em memória; refresh token em `sessionStorage` (a sessão termina ao fechar a aba). Logout automático após 30 min de inatividade. Ao sair, a sessão é encerrada no servidor na hora e a cópia dos gastos some do navegador (exceto o que ainda não foi enviado).
 - **Domínios permitidos** — a CSP em `vercel.json` só libera conexões para o próprio site, `investdash-back.vercel.app` e `api.bcb.gov.br`. Qualquer outro domínio é bloqueado pelo navegador. Ao trocar o backend de domínio, atualize o `connect-src`.
 - **Cabeçalhos** — HSTS, anti-iframe (clickjacking), `nosniff`, `Referrer-Policy: no-referrer` e `Permissions-Policy` restritiva.
 - **Segredos** — variáveis `VITE_*` são públicas (vão no JavaScript). Nunca coloque tokens nelas; segredos ficam no backend.

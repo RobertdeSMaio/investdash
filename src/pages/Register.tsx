@@ -35,9 +35,9 @@ export default function Register() {
       <div className="min-h-screen bg-gray-950 flex items-center justify-center px-4">
         <div className="text-center flex flex-col items-center gap-4">
           <CheckCircle className="text-emerald-400" size={48} />
-          <h2 className="text-2xl font-bold text-white">Cadastro realizado!</h2>
+          <h2 className="text-2xl font-bold text-white">Confira seu e-mail</h2>
           <p className="text-gray-400 max-w-xs">
-            Enviamos um link de confirmação para o seu e-mail. Verifique sua caixa de entrada antes de entrar.
+            Se este e-mail puder ser usado, você receberá um link de confirmação. Se já tiver conta, enviaremos um aviso.
           </p>
           <button onClick={() => navigate("/login")} className="mt-2 text-emerald-400 hover:text-emerald-300 underline text-sm">
             Ir para o login

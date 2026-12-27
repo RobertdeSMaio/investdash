@@ -25,9 +25,7 @@ export const authService = {
     token: string,
     email: string,
   ): Promise<{ message: string }> {
-    const res = await api.get("/auth/confirm-email", {
-      params: { token, email },
-    });
+    const res = await api.post("/auth/confirm-email", { token, email });
     return res.data;
   },
 
