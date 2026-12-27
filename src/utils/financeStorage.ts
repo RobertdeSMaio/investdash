@@ -11,6 +11,7 @@ import {
   type Debt,
   type Expense,
   type FinanceData,
+  type Financing,
   type Income,
   type IncomeKind,
   type Wallet,
@@ -78,6 +79,14 @@ function parseWallet(v: unknown): Wallet {
   return { url: parseWalletUrl(r.url) ?? "", includesReserve: r.includesReserve === true };
 }
 
+function parseFinancing(v: unknown, paid: number, count: number, advances: number): Financing | null {
+  if (!v || typeof v !== "object") return null;
+  const f = v as Raw;
+  return isMoney(f.balance) && f.balance > 0 && isInt(f.paidAt, 0, Math.min(paid, count - 1)) && isInt(f.included, 0, advances)
+    ? { balance: round2(f.balance), paidAt: f.paidAt, included: f.included }
+    : null;
+}
+
 function parseDebt(r: Raw): Debt[] {
   if (
     !isId(r.id) || !isName(r.name) || !has(CATEGORIES, r.category) || !isMoney(r.total) || r.total <= 0 ||
@@ -89,9 +98,11 @@ function parseDebt(r: Raw): Debt[] {
       : [],
   );
   const rate = typeof r.rate === "number" && r.rate >= 0 && r.rate <= 100 ? r.rate : 0;
+  const financing = parseFinancing(r.financing, r.paid, r.count, advances.length);
   return [{
     id: r.id, name: r.name, category: r.category as Category, total: round2(r.total), count: r.count,
     first: r.first, dueDay: r.dueDay, paid: r.paid, rate, advances,
+    ...(financing && { financing }),
   }];
 }
 
@@ -179,7 +190,7 @@ export function toCsv(data: FinanceData, today: string): string {
     line(["Conta", "Categoria", "Valor total", "Parcelas", "Valor da parcela", "Pagas", "Restantes", "Saldo a pagar", "Juros % a.m.", "Fim original", "Fim atual", "Situação"]),
     ...data.debts.map((d) => {
       const s = debtStatus(d, today);
-      return line([d.name, CATEGORIES[d.category].label, d.total, d.count, s.parcel, d.paid, s.left, s.remaining, d.rate, fmtMonth(s.originalEnd), fmtMonth(s.end), s.finished ? "Quitada" : s.overdue ? "Em atraso" : "Em dia"]);
+      return line([d.name, CATEGORIES[d.category].label, d.total, d.count, s.parcel, d.paid, s.left, s.remaining, round2(d.rate), fmtMonth(s.originalEnd), fmtMonth(s.end), s.finished ? "Quitada" : s.overdue ? "Em atraso" : "Em dia"]);
     }),
     "",
     line(["ADIANTAMENTOS"]),

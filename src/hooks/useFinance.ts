@@ -151,10 +151,17 @@ export function useFinance() {
     saveDebt: (d: Debt) => commit({ ...data, debts: upsert(data.debts, d) }),
     removeDebt: (id: string) => commit({ ...data, debts: drop(data.debts, id) }),
     setPaid: (id: string, paid: number) =>
-      editDebt(id, (d) => ({ ...d, paid: Math.min(d.count, Math.max(0, paid)) })),
+      editDebt(id, (d) => ({ ...d, paid: Math.min(d.count, Math.max(d.financing?.paidAt ?? 0, paid)) })),
     addAdvance: (id: string, a: Advance) => editDebt(id, (d) => ({ ...d, advances: [...d.advances, a] })),
     removeAdvance: (id: string, advanceId: string) =>
-      editDebt(id, (d) => ({ ...d, advances: drop(d.advances, advanceId) })),
+      editDebt(id, (d) => {
+        const at = d.advances.findIndex((a) => a.id === advanceId);
+        const financing =
+          d.financing && at >= 0 && at < d.financing.included
+            ? { ...d.financing, included: d.financing.included - 1 }
+            : d.financing;
+        return { ...d, advances: drop(d.advances, advanceId), ...(financing && { financing }) };
+      }),
     saveContribution: (c: Contribution) => commit({ ...data, contributions: upsert(data.contributions, c) }),
     removeContribution: (id: string) => commit({ ...data, contributions: drop(data.contributions, id) }),
     setWallet: (wallet: Wallet) => commit({ ...data, wallet }),
