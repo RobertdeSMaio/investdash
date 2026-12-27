@@ -12,11 +12,13 @@ import {
   fmtMonth,
   parcelsOf,
   parcelValue,
+  pricePayment,
   round2,
   type Advance,
   type Category,
   type Debt,
   type DebtStatus,
+  type Financing,
 } from "../../utils/finance";
 import { MAX_NAME, MAX_PARCELS, moneyText, parseMoney } from "../../utils/financeStorage";
 import { Card, EmptyState, StatTile } from "../shared/ui";
@@ -34,6 +36,7 @@ function DebtModal({ initial, month, today, onClose, onSave }: {
 }) {
   const [name, setName] = useState(initial?.name ?? "");
   const [category, setCategory] = useState<Category>(initial?.category ?? "cartao");
+  const [kind, setKind] = useState<"parcelada" | "financiamento">(initial?.financing ? "financiamento" : "parcelada");
   const [mode, setMode] = useState<"total" | "parcela">("total");
   const [amount, setAmount] = useState(initial ? moneyText(initial.total) : "");
   const [count, setCount] = useState(initial ? String(initial.count) : "");
@@ -41,6 +44,10 @@ function DebtModal({ initial, month, today, onClose, onSave }: {
   const [dueDay, setDueDay] = useState(String(initial?.dueDay ?? 10));
   const [paid, setPaid] = useState(initial ? String(initial.paid) : "");
   const [rate, setRate] = useState(initial?.rate ? moneyText(initial.rate) : "");
+  const startBalance = initial?.financing ? moneyText(debtStatus(initial, today).remaining) : "";
+  const [balance, setBalance] = useState(startBalance);
+  const [annual, setAnnual] = useState(initial?.financing ? moneyText(initial.rate * 12) : "");
+  const [parcel, setParcel] = useState(initial?.financing ? moneyText(parcelValue(initial)) : "");
   const [error, setError] = useState("");
 
   const n = toInt(count);
@@ -51,13 +58,53 @@ function DebtModal({ initial, month, today, onClose, onSave }: {
   const elapsed = first && n >= 1 && n <= MAX_PARCELS && day >= 1 && day <= 31 ? elapsedParcels(first, n, day, today) : 0;
   const paidCount = paid.trim() === "" ? elapsed : toInt(paid);
 
+  const loan = kind === "financiamento";
+  const loanBalance = parseMoney(balance);
+  const loanParcel = parseMoney(parcel);
+  const loanYear = parseMoney(annual);
+  const loanRate = (loanYear ?? 0) / 12;
+  const loanOk = !!loanBalance && !!loanParcel && loanYear !== null && loanYear <= 100 && n >= 1 && n <= MAX_PARCELS && paidCount >= 0 && paidCount < n;
+  const payment = loanOk ? pricePayment(loanBalance, loanRate, n - paidCount) : 0;
+  const interest = loanOk ? (loanBalance * loanRate) / 100 : 0;
+  // Pequena folga: o banco arredonda e corrige pela TR.
+  const tooSmall = loanOk && loanParcel < payment * 0.99;
+
+  const saveLoan = () => {
+    if (!loanBalance) return setError("Informe o saldo devedor que aparece no banco.");
+    if (loanYear === null || loanYear > 100) return setError("Informe os juros ao ano, por exemplo 7.");
+    if (!loanParcel) return setError("Informe quanto você paga por mês.");
+    if (paidCount >= n) return setError("Em financiamento em aberto, as parcelas pagas são menos que o total.");
+    if (tooSmall) return setError(`Com esse saldo, prazo e juros, a parcela seria de pelo menos ${fmtBRL(payment)}. Confira os dados.`);
+    const old = initial?.financing;
+    // Saldo não foi tocado: mantém o ponto de partida e o cálculo segue dele.
+    const financing: Financing =
+      old && balance === startBalance && paidCount >= old.paidAt
+        ? old
+        : { balance: loanBalance, paidAt: paidCount, included: initial?.advances.length ?? 0 };
+    onSave({
+      id: initial?.id ?? newId(),
+      name: name.trim(),
+      category,
+      total: round2(loanParcel * n),
+      count: n,
+      first,
+      dueDay: day,
+      paid: paidCount,
+      rate: loanRate,
+      advances: initial?.advances ?? [],
+      financing,
+    });
+    onClose();
+  };
+
   const submit = () => {
     if (!name.trim()) return setError("Informe o nome da conta.");
-    if (!value) return setError("Informe um valor maior que zero.");
+    if (!loan && !value) return setError("Informe um valor maior que zero.");
     if (!(n >= 1 && n <= MAX_PARCELS)) return setError(`As parcelas devem ir de 1 a ${MAX_PARCELS}.`);
     if (!first) return setError("Informe o mês da primeira parcela.");
     if (!(day >= 1 && day <= 31)) return setError("O dia de vencimento vai de 1 a 31.");
     if (!(paidCount >= 0 && paidCount <= n)) return setError("As parcelas pagas não podem passar do total.");
+    if (loan) return saveLoan();
     const r = rate.trim() === "" ? 0 : parseMoney(rate);
     if (r === null || r > 100) return setError("Informe os juros ao mês, por exemplo 1,99.");
     onSave({
@@ -79,6 +126,44 @@ function DebtModal({ initial, month, today, onClose, onSave }: {
     <Modal title={initial ? "Editar conta" : "Adicionar conta parcelada"} error={error} onClose={onClose} onSubmit={submit}>
       <Field label="Conta" value={name} onChange={setName} maxLength={MAX_NAME} placeholder="Ex.: Geladeira, empréstimo, carro" autoFocus />
       <SelectField label="Categoria" value={category} options={CATEGORY_OPTIONS} onChange={setCategory} />
+      <Segmented
+        label="Tipo de conta"
+        value={kind}
+        onChange={(k) => {
+          setKind(k);
+          if (k === "financiamento") setCategory(category === "cartao" ? "emprestimo" : category);
+        }}
+        options={[["parcelada", "Parcelada"], ["financiamento", "Financiamento (Price)"]]}
+      />
+      {loan ? (
+        <>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Saldo devedor hoje (R$)" value={balance} onChange={setBalance} inputMode="decimal" placeholder="150.000,00" />
+            <Field label="Juros nominais ao ano (%)" value={annual} onChange={setAnnual} inputMode="decimal" placeholder="7,0" />
+            <Field label="Quanto paga por mês (R$)" value={parcel} onChange={setParcel} inputMode="decimal" placeholder="1.200,00" />
+            <Field label="Prazo contratado (parcelas)" value={count} onChange={setCount} inputMode="numeric" placeholder="360" />
+            <Field label="Primeira parcela" type="month" value={first} onChange={setFirst} />
+            <Field label="Dia do vencimento" value={dueDay} onChange={setDueDay} inputMode="numeric" />
+            <Field label="Parcelas já pagas" value={paid} onChange={setPaid} inputMode="numeric" placeholder={String(elapsed)} />
+          </div>
+          <p className="text-[11px] text-[var(--text-muted)]">
+            Copie o saldo e os juros nominais do app do banco. O banco corrige o saldo (TR), então atualize-o aqui de vez em quando.
+          </p>
+          {loanOk && first && (
+            <p className="text-xs text-[var(--text-secondary)] bg-[var(--bg-tertiary)] rounded-lg px-3 py-2">
+              {tooSmall ? (
+                <>Com esses dados, a parcela seria de pelo menos {fmtBRL(payment)}. Confira o saldo, os juros e o prazo.</>
+              ) : (
+                <>
+                  Próxima parcela: {fmtBRL(interest)} de juros, {fmtBRL(payment - interest)} abatem a dívida e{" "}
+                  {fmtBRL(Math.max(0, loanParcel - payment))} de seguros e taxas · acaba em <strong>{fmtMonth(addMonths(first, n - 1))}</strong>
+                </>
+              )}
+            </p>
+          )}
+        </>
+      ) : (
+        <>
       <Segmented label="Como informar o valor" value={mode} onChange={setMode} options={[["total", "Sei o valor total"], ["parcela", "Sei o valor da parcela"]]} />
       <div className="grid grid-cols-2 gap-3">
         <Field label={mode === "total" ? "Valor total (R$)" : "Valor da parcela (R$)"} value={amount} onChange={setAmount} inputMode="decimal" placeholder={mode === "total" ? "2.400,00" : "200,00"} />
@@ -94,6 +179,8 @@ function DebtModal({ initial, month, today, onClose, onSave }: {
           <strong>{fmtMonth(addMonths(first, n - 1))}</strong>
         </p>
       )}
+        </>
+      )}
     </Modal>
   );
 }
@@ -106,7 +193,8 @@ function AdvanceModal({ status, today, onClose, onSave }: {
 }) {
   const { debt } = status;
   const open = parcelsOf(debt).filter((p) => !p.paid);
-  const [mode, setMode] = useState<"parcelas" | "valor">("parcelas");
+  const loan = !!debt.financing;
+  const [mode, setMode] = useState<"parcelas" | "valor">(loan ? "valor" : "parcelas");
   const [qty, setQty] = useState("1");
   const [amount, setAmount] = useState("");
   const [paid, setPaid] = useState("");
@@ -139,7 +227,13 @@ function AdvanceModal({ status, today, onClose, onSave }: {
 
   return (
     <Modal title={`Adiantar: ${debt.name}`} submitLabel="Lançar" error={error} onClose={onClose} onSubmit={submit}>
-      <Segmented label="Tipo de adiantamento" value={mode} onChange={setMode} options={[["parcelas", "Parcelas do fim"], ["valor", "Um valor"]]} />
+      {loan ? (
+        <p className="text-sm text-[var(--text-secondary)]">
+          Lance o que você amortizou além da parcela. O cálculo considera <strong>redução de prazo</strong>: peça essa opção ao banco.
+        </p>
+      ) : (
+        <Segmented label="Tipo de adiantamento" value={mode} onChange={setMode} options={[["parcelas", "Parcelas do fim"], ["valor", "Um valor"]]} />
+      )}
       <div className="grid grid-cols-2 gap-3">
         {mode === "parcelas" ? (
           <Field label={`Quantas (até ${open.length})`} value={qty} onChange={setQty} inputMode="numeric" autoFocus />
@@ -169,6 +263,7 @@ function AdvanceModal({ status, today, onClose, onSave }: {
           ) : (
             <>
               Saldo cai para {fmtBRL(after.remaining)} e a conta acaba em <strong>{fmtMonth(after.end)}</strong> (hoje: {fmtMonth(status.end)}).
+              {loan && status.left > after.left && ` São ${status.left - after.left} parcela(s) a menos.`}
             </>
           )}
         </p>
@@ -185,6 +280,7 @@ function DebtRow({ status, store, onEdit, onAdvance }: {
 }) {
   const { debt } = status;
   const pct = Math.round(status.progress * 100);
+  const next = debt.financing ? parcelsOf(debt).find((p) => !p.paid) : undefined;
   return (
     <li className="border border-[var(--border)] rounded-xl p-4 flex flex-col gap-3">
       <div className="flex items-start justify-between gap-3">
@@ -192,7 +288,7 @@ function DebtRow({ status, store, onEdit, onAdvance }: {
           <p className="font-semibold text-[var(--text-primary)] break-words">{debt.name}</p>
           <p className="text-xs text-[var(--text-muted)]">
             {CATEGORIES[debt.category].label} · {debt.count}x de {fmtBRL(status.parcel)}
-            {debt.rate > 0 && ` · ${moneyText(debt.rate)}% a.m.`}
+            {debt.rate > 0 && (debt.financing ? ` · ${moneyText(debt.rate * 12)}% a.a.` : ` · ${moneyText(debt.rate)}% a.m.`)}
           </p>
         </div>
         <RowActions name={debt.name} onEdit={onEdit} onRemove={() => store.removeDebt(debt.id)} />
@@ -200,7 +296,7 @@ function DebtRow({ status, store, onEdit, onAdvance }: {
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
         <div>
-          <p className="text-xs text-[var(--text-muted)]">Falta pagar</p>
+          <p className="text-xs text-[var(--text-muted)]">{debt.financing ? "Saldo devedor" : "Falta pagar"}</p>
           <p className="font-semibold text-[var(--text-primary)]">{fmtBRL(status.remaining)}</p>
         </div>
         <div>
@@ -232,6 +328,13 @@ function DebtRow({ status, store, onEdit, onAdvance }: {
         <span className="text-xs text-[var(--text-muted)] w-9 text-right">{pct}%</span>
       </div>
 
+      {next && (
+        <p className="text-xs text-[var(--text-secondary)]">
+          Da próxima parcela, {fmtBRL(next.value - next.principal - next.fee)} são juros, {fmtBRL(next.principal)} abatem a dívida e {fmtBRL(next.fee)} são
+          seguros e taxas. Amortizar cerca de {fmtBRL(next.principal)} hoje, com redução de prazo, elimina a última parcela.
+        </p>
+      )}
+
       <div className="flex flex-wrap gap-2">
         {!status.finished && (
           <>
@@ -243,7 +346,7 @@ function DebtRow({ status, store, onEdit, onAdvance }: {
             </button>
           </>
         )}
-        {debt.paid > 0 && (
+        {debt.paid > (debt.financing?.paidAt ?? 0) && (
           <button className={GHOST_BUTTON} onClick={() => store.setPaid(debt.id, debt.paid - 1)}>
             <Undo2 size={13} /> Desfazer última
           </button>
@@ -289,7 +392,7 @@ export function DebtsTab({ store, month, today }: { store: FinanceStore; month: 
   return (
     <>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatTile label="Falta pagar" value={fmtBRL(open.reduce((s, d) => s + d.remaining, 0))} hint={`${open.length} conta(s) em aberto`} />
+        <StatTile label="Falta pagar" value={fmtBRL(open.reduce((s, d) => s + d.remaining, 0))} hint={`${open.length} conta(s); financiamento pelo saldo`} />
         <StatTile label="Parcelas por mês" value={fmtBRL(open.reduce((s, d) => s + d.parcel, 0))} hint="Soma das contas em aberto" />
         <StatTile label="Tudo quitado em" value={open.length ? fmtMonth(open.map((d) => d.end).sort().pop() as string) : "—"} />
         <StatTile label="Desconto com adiantamentos" value={fmtBRL(list.reduce((s, d) => s + d.discount, 0))} />

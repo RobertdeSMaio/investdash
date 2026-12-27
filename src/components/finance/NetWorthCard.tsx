@@ -66,7 +66,7 @@ export function NetWorthCard({ store, portfolio, month, action }: {
         </dl>
         <dl className="flex flex-col gap-3">
           <Row label="Aportes nos próximos 12 meses" value={`+ ${fmtBRL(w.nextAdded)}`} />
-          <Row label="Parcelas pagas até lá" value={`+ ${fmtBRL(w.debts - w.nextDebts)}`} hint="Cada parcela paga diminui a dívida" />
+          <Row label="Dívida paga até lá" value={`+ ${fmtBRL(w.debts - w.nextDebts)}`} hint="Em financiamento, só a parte que não é juros" />
           <Row label={`Patrimônio líquido em ${fmtMonth(addMonths(month, 12))}`} value={fmtBRL(w.nextNet)} strong />
           <p className="text-xs text-[var(--text-muted)]">
             Só com os aportes e as parcelas já lançados. Não considera rendimento, queda dos investimentos nem sobras do mês.
