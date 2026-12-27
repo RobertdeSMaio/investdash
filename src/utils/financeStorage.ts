@@ -132,6 +132,20 @@ export function loadFinance(userId: string): LocalFinance {
 
 export const saveFinance = (userId: string, local: LocalFinance): boolean => write(key("gastos", userId), local);
 
+/** Ao sair, apaga a cópia dos gastos deste navegador. Mantém só o que ainda não foi enviado à conta. */
+export function clearSyncedFinance() {
+  try {
+    Object.keys(localStorage)
+      .filter((k) => k.startsWith("investdash:gastos:"))
+      .forEach((k) => {
+        const v = read(k) as Raw | null;
+        if (v?.dirty !== true) localStorage.removeItem(k);
+      });
+  } catch {
+    return;
+  }
+}
+
 /** Aceita "1.234,56", "1234,56" e "1234.56". */
 export function parseMoney(text: string): number | null {
   let t = text.replace(/[R$\s]/g, "");
