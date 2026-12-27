@@ -37,6 +37,7 @@ Toda a matemática fica em `src/utils/interest.ts` e é simulada mês a mês (a 
 As contas ficam em `src/utils/finance.ts` e as sugestões (por regras) em `src/utils/financeTips.ts`.
 
 - **Término** — mês da última parcela em aberto. O adiantamento abate as parcelas de trás para frente.
+- **Financiamento (Price)** — parte do saldo devedor informado pelo banco. Juros do mês = saldo × taxa anual ÷ 12; a diferença entre a parcela paga e a calculada é tratada como seguros e taxas. Amortização extra reduz o prazo. A dívida e o patrimônio usam o saldo, não a soma das parcelas.
 - **Desconto** — diferença entre o valor cheio abatido e o valor pago. A estimativa usa `parcela / (1 + i)^n`, com `n` meses de antecedência.
 - **Aportes** — saem da sobra do mês, mas não contam como gasto. O diagnóstico usa a sobra antes deles.
 - **Patrimônio líquido** — valor atual da carteira + reserva − parcelas em aberto. A projeção de 12 meses usa só aportes e parcelas já lançados, sem rendimento.
